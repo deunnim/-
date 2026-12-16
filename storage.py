@@ -9,6 +9,12 @@ from pathlib import Path
 
 ROUNDS = 600_000
 DB_PATH = Path(os.environ.get("VOCAB_DB_PATH", Path(__file__).with_name("vocab_garden.sqlite3")))
+PLANTS = {
+    "sprout": ("🌱", "새싹", 5), "tulip": ("🌷", "튤립", 15),
+    "daisy": ("🌼", "데이지", 30), "herb": ("🌿", "허브", 60),
+    "sunflower": ("🌻", "해바라기", 100), "cherry": ("🌸", "벚꽃", 150),
+}
+GARDEN_SIZE = 12
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
     handle TEXT PRIMARY KEY,
@@ -30,6 +36,27 @@ CREATE TABLE IF NOT EXISTS practice_events (
     event_id TEXT NOT NULL,
     PRIMARY KEY (handle, event_id)
 );
+CREATE TABLE IF NOT EXISTS plants (
+    id INTEGER PRIMARY KEY,
+    handle TEXT NOT NULL REFERENCES accounts(handle),
+    species TEXT NOT NULL,
+    price INTEGER NOT NULL,
+    slot INTEGER CHECK(slot BETWEEN 0 AND 11),
+    UNIQUE(handle, slot)
+);
+CREATE TABLE IF NOT EXISTS practice_details (
+    handle TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    deck TEXT NOT NULL,
+    day TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    remembered INTEGER NOT NULL,
+    mode TEXT NOT NULL,
+    practiced_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(handle, event_id),
+    FOREIGN KEY(handle, event_id) REFERENCES practice_events(handle, event_id)
+);
+CREATE INDEX IF NOT EXISTS details_deck_day ON practice_details(deck, day, handle);
 """
 
 
@@ -103,7 +130,7 @@ def profile(handle, deck):
     return stars, records
 
 
-def record_practice(handle, deck, card, remembered, event_id):
+def record_practice(handle, deck, card, remembered, event_id, mode):
     reward = 2 if remembered else 1
     with closing(connect()) as db, db:
         event = db.execute(
@@ -117,4 +144,82 @@ def record_practice(handle, deck, card, remembered, event_id):
             (handle, deck, *card, "known" if remembered else "retry"),
         )
         db.execute("UPDATE accounts SET stars = stars + ? WHERE handle = ?", (reward, handle))
+        db.execute(
+            "INSERT INTO practice_details(handle, event_id, deck, day, number, remembered, mode) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)", (handle, event_id, deck, *card, int(remembered), mode),
+        )
     return reward
+
+
+def buy_plant(handle, species):
+    _, _, price = PLANTS[species]
+    with closing(connect()) as db, db:
+        purchase = db.execute(
+            "UPDATE accounts SET stars = stars - ? WHERE handle = ? AND stars >= ?",
+            (price, handle, price),
+        )
+        if purchase.rowcount != 1:
+            return False
+        db.execute("INSERT INTO plants(handle, species, price) VALUES (?, ?, ?)",
+                   (handle, species, price))
+    return True
+
+
+def garden(handle):
+    with closing(connect()) as db:
+        return db.execute(
+            "SELECT id, species, slot FROM plants WHERE handle = ? ORDER BY id", (handle,),
+        ).fetchall()
+
+
+def place_plant(handle, plant_id, slot):
+    if slot is not None and not 0 <= slot < GARDEN_SIZE:
+        return False
+    with closing(connect()) as db, db:
+        result = db.execute(
+            "UPDATE OR IGNORE plants SET slot = ? WHERE id = ? AND handle = ?",
+            (slot, plant_id, handle),
+        )
+        return result.rowcount == 1
+
+
+def leaderboard():
+    with closing(connect()) as db:
+        return db.execute("""
+            WITH standings AS (
+                SELECT nickname, stars + COALESCE(spent, 0) AS earned
+                FROM accounts LEFT JOIN (
+                    SELECT handle, SUM(price) AS spent FROM plants GROUP BY handle
+                ) USING(handle)
+            )
+            SELECT DENSE_RANK() OVER (ORDER BY earned DESC), nickname, earned
+            FROM standings WHERE earned > 0
+            ORDER BY earned DESC, nickname COLLATE NOCASE
+        """).fetchall()
+
+
+def teacher_summary(deck, day):
+    with closing(connect()) as db:
+        return db.execute("""
+            WITH cards AS (
+                SELECT handle, COUNT(*) AS practiced, SUM(status = 'known') AS known
+                FROM progress WHERE deck = ? AND (? = '' OR day = ?) GROUP BY handle
+            ), attempts AS (
+                SELECT handle, COUNT(*) AS attempts, MAX(practiced_at) AS last_seen
+                FROM practice_details WHERE deck = ? AND (? = '' OR day = ?) GROUP BY handle
+            )
+            SELECT nickname, COALESCE(practiced, 0), COALESCE(known, 0),
+                   COALESCE(practiced - known, 0), COALESCE(attempts, 0), last_seen
+            FROM accounts LEFT JOIN cards USING(handle) LEFT JOIN attempts USING(handle)
+            ORDER BY practiced DESC, nickname COLLATE NOCASE
+        """, (deck, day, day, deck, day, day)).fetchall()
+
+
+def teacher_cards(deck, day, nickname):
+    with closing(connect()) as db:
+        return db.execute("""
+            SELECT day, number, status
+            FROM progress JOIN accounts USING(handle)
+            WHERE deck = ? AND (? = '' OR day = ?) AND nickname = ?
+            ORDER BY day, number
+        """, (deck, day, day, nickname)).fetchall()

@@ -9,13 +9,11 @@ from uuid import uuid4
 import streamlit as st
 
 import storage
+import views
 
 ROOT = Path(__file__).resolve().parent
 DECKS = {"essential": "중등 필수", "advanced": "중등 고난도"}
 FILES = {"essential": "essential.csv", "advanced": "words.csv"}
-PLANTS = [(5, "🌱", "새싹"), (15, "🌷", "튤립"), (30, "🌼", "데이지"),
-          (60, "🌿", "허브"), (100, "🌻", "해바라기"), (150, "🌸", "벚꽃")]
-
 @st.cache_data
 def load_words(deck):
     days = defaultdict(list)
@@ -89,9 +87,19 @@ st.markdown("""
 .answer-panel p { margin: .15rem 0 0; }
 .stButton button, .stDownloadButton button { border-radius: 14px; min-height: 44px; font-weight: 650; }
 .stButton button[kind="primary"] { background: #6944a1; border-color: #6944a1; color: white; }
-[data-testid="stMetric"] { border: 1px solid #e9d9ef; background: #fff7fc; color: #422e59;
-    padding: .65rem .8rem; border-radius: 16px; }
-[data-testid="stMetricValue"] { font-size: 1.45rem; }
+.day-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem; }
+.day-stat { border:1px solid #e9d9ef; background:#fff7fc; color:#422e59;
+    padding:.45rem .7rem; border-radius:14px; display:flex; align-items:center;
+    justify-content:space-between; gap:.25rem; }
+.day-stat span { font-size:.85rem; }
+.day-stat strong { font-size:1.2rem; }
+[class*="st-key-plot_"] button {
+    background:#e5f3d9; border:1px solid #a7c28e; min-height:62px;
+    color:#345432; font-size:1.25rem; border-radius:16px;
+}
+[class*="st-key-plot_"] button:disabled {
+    background:#e5f3d9; border-color:#bbd4a8; color:#345432; opacity:1;
+}
 [data-testid="stWidgetLabel"] p, [data-testid="stCaptionContainer"] p,
 [data-testid="stMetricLabel"] p { color: #614973; }
 [data-testid="stExpander"] details { background: #fff9fb; color: #49355e; border-color: #ebd9ef; border-radius: 14px; }
@@ -102,6 +110,10 @@ st.markdown("""
     .hero p { font-size: .76rem; margin-top: .18rem; }
     [class*="st-key-day_picker_"] button { min-height: 42px; padding-inline: .55rem; }
     .hero-art { display: none; }
+    .day-stats { gap:.25rem; }
+    .day-stat { padding:.2rem .34rem; border-radius:9px; }
+    .day-stat span { font-size:.69rem; line-height:1.1; }
+    .day-stat strong { font-size:.88rem; }
 }
 </style>
 <section class="hero">
@@ -111,9 +123,16 @@ st.markdown("""
 </section>
 """, unsafe_allow_html=True)
 
+if session.get("teacher"):
+    views.teacher_dashboard(DECKS, load_words)
+    st.stop()
+
 if "account" not in session:
-    account_mode = st.pills("시작하기", ["로그인", "회원가입"], default="로그인",
+    account_mode = st.pills("시작하기", ["로그인", "회원가입", "교사용"], default="로그인",
                             key="account_mode") or "로그인"
+    if account_mode == "교사용":
+        views.teacher_login()
+        st.stop()
     with st.container(key="study_card"):
         with st.form(f"account_{account_mode}", clear_on_submit=False):
             nickname = st.text_input("닉네임(아이디)", max_chars=20)
@@ -157,26 +176,25 @@ if logout_column.button("로그아웃", width="stretch"):
     session.clear()
     st.rerun()
 
+if "reward_message" in session:
+    st.toast(session.pop("reward_message"), icon="⭐")
+
+section = st.pills("메뉴", ["학습", "랭킹", "내 정원"], default="학습", key="student_section") or "학습"
+if section == "랭킹":
+    views.show_leaderboard()
+    st.stop()
+if section == "내 정원":
+    stars, _ = storage.profile(handle, "essential")
+    views.show_garden(handle, stars)
+    st.stop()
+
 deck = st.pills("단어장", DECKS.keys(), default="essential",
                 format_func=DECKS.__getitem__, key="deck_picker") or "essential"
 days = load_words(deck)
 words = {(day, number): (word, meaning)
          for day, entries in days.items() for number, word, meaning in entries}
 stars, records = storage.profile(handle, deck)
-if "reward_message" in session:
-    st.toast(session.pop("reward_message"), icon="⭐")
-
-collected = sum(stars >= goal for goal, _, _ in PLANTS)
-with st.expander(f"🌱 내 정원 · 별 {stars}개 · 식물 {collected}/{len(PLANTS)}"):
-    st.caption("카드나 문제를 마치면 별 1개, 기억했거나 맞혔으면 별 2개를 받아요.")
-    for goal, icon, plant in PLANTS:
-        st.write(f"{icon} **{plant}** · 획득" if stars >= goal else f"🔒 {plant} · 별 {goal}개")
-    next_plant = next(((goal, plant) for goal, _, plant in PLANTS if stars < goal), None)
-    if next_plant:
-        goal, plant = next_plant
-        st.progress(stars / goal, text=f"{plant}까지 별 {goal - stars}개")
-    else:
-        st.success("정원의 식물을 모두 모았어요!")
+st.caption(f"⭐ 사용 가능한 별 {stars}개")
 
 modes = {"단어 카드": "🌷 단어 카드", "랜덤 퀴즈": "✨ 랜덤 퀴즈",
          "오답 복습": "🍑 오답 복습", "단어 목록": "📒 단어 목록"}
@@ -197,10 +215,17 @@ with st.expander("학습 자료"):
                        f"{deck}_words.csv", mime="text/csv")
 
 day_cards = [(day, number) for number, _, _ in days[day]]
-metrics = st.columns(3)
-metrics[0].metric("DAY 단어", len(day_cards))
-metrics[1].metric("기억함", sum(records.get(card) == "known" for card in day_cards))
-metrics[2].metric("다시 볼 단어", sum(records.get(card) == "retry" for card in day_cards))
+stats = [
+    ("DAY 단어", len(day_cards)),
+    ("기억함", sum(records.get(card) == "known" for card in day_cards)),
+    ("다시 볼 단어", sum(records.get(card) == "retry" for card in day_cards)),
+]
+st.markdown(
+    '<div class="day-stats">' + "".join(
+        f'<div class="day-stat"><span>{label}</span><strong>{count}</strong></div>'
+        for label, count in stats
+    ) + '</div>', unsafe_allow_html=True,
+)
 
 if mode == "단어 목록":
     session.pop("context", None)
@@ -286,7 +311,7 @@ with st.container(key="study_card"):
             if st.button(f"{option_number}. {option}", key=f"choice-{question_key}-{option_number}",
                          width="stretch"):
                 session.selected_answer = option
-                earned = storage.record_practice(handle, deck, card, option == answer, question_key)
+                earned = storage.record_practice(handle, deck, card, option == answer, question_key, mode)
                 if earned:
                     session.reward_message = f"별 +{earned}"
                 session.revealed = True
@@ -341,7 +366,7 @@ if session.revealed:
         if not (remembered or missed):
             st.stop()
     if not multiple_choice:
-        earned = storage.record_practice(handle, deck, card, remembered, question_key)
+        earned = storage.record_practice(handle, deck, card, remembered, question_key, mode)
         if earned:
             session.reward_message = f"별 +{earned}"
     session.correct += int(remembered)
