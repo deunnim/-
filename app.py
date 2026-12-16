@@ -57,7 +57,7 @@ st.markdown("""
 .hero h1 { color: #36264c; font-size: clamp(1.55rem, 5.5vw, 2.55rem); margin: 0; padding: 0; }
 .hero p { color: #644e78; margin: .4rem 0 0; }
 .hero-art { position: absolute; right: 1.5rem; bottom: .35rem; font-size: 3.4rem; transform: rotate(-10deg); }
-.st-key-mode_picker button, .st-key-day_picker button, .st-key-range_picker button,
+.st-key-mode_picker button, .st-key-day_picker button, .st-key-quiz_type_picker button,
 .st-key-direction_picker button, .st-key-review_picker button {
     border: 1px solid #e4d5f0 !important; border-radius: 14px !important;
     background: #fffafc !important; color: #503869 !important; min-height: 44px;
@@ -69,7 +69,7 @@ st.markdown("""
 [data-testid="stButtonGroup"] button[aria-pressed="true"],
 [data-testid="stButtonGroup"] button[class*="Active"],
 .st-key-mode_picker button[kind*="Active"], .st-key-day_picker button[kind*="Active"],
-.st-key-range_picker button[kind*="Active"], .st-key-direction_picker button[kind*="Active"],
+.st-key-quiz_type_picker button[kind*="Active"], .st-key-direction_picker button[kind*="Active"],
 .st-key-review_picker button[kind*="Active"] {
     background: #6944a1 !important; color: #fff !important; border-color: #6944a1 !important;
 }
@@ -108,17 +108,9 @@ modes = {"단어 카드": "🌷 단어 카드", "랜덤 퀴즈": "✨ 랜덤 퀴
 mode = st.pills("학습 모드", modes.keys(), default="단어 카드",
                 format_func=modes.__getitem__, key="mode_picker") or "단어 카드"
 
-ranges = [list(days)[start:start + 10] for start in range(0, len(days), 10)]
-range_index = st.pills(
-    "DAY 구간", range(len(ranges)), default=0, key="range_picker",
-    format_func=lambda index: f"{ranges[index][0]}–{ranges[index][-1]}",
-)
-range_index = 0 if range_index is None else range_index
-if session.get("active_range") != range_index:
-    session.active_range = range_index
-    session.day_picker = ranges[range_index][0]
-day = st.pills("학습 DAY", ranges[range_index], key="day_picker",
-               format_func=lambda value: f"DAY {value}") or ranges[range_index][0]
+first_day = next(iter(days))
+day = st.pills("학습 DAY", days, default=first_day, key="day_picker",
+               format_func=lambda value: f"DAY {value}") or first_day
 with st.expander("학습 자료"):
     st.caption("기억 여부와 오답은 현재 접속 중에 저장돼요.")
     st.download_button("전체 단어 CSV 받기", (ROOT / "words.csv").read_bytes(),
@@ -148,10 +140,13 @@ if mode == "오답 복습":
                            key="review_picker")
     all_days = review_scope == "전체 DAY"
 direction = "영어 → 한국어"
+quiz_type = None
 if mode == "랜덤 퀴즈":
+    quiz_type = st.pills("문제 유형", ["객관식", "주관식"], default="객관식",
+                         key="quiz_type_picker") or "객관식"
     direction = st.pills("퀴즈 방향", ["영어 → 한국어", "한국어 → 영어"],
                          default=direction, key="direction_picker") or direction
-context = (day, mode, all_days, direction)
+context = (day, mode, all_days, direction, quiz_type)
 if session.get("context") != context:
     scope = day_cards
     if mode == "오답 복습":
@@ -172,7 +167,8 @@ if not queue:
 
 if index == len(queue):
     st.progress(1.0)
-    st.success(f"{mode} 완료 · {session.correct}/{len(queue)}개를 기억했어요.")
+    result = "개를 맞혔어요." if quiz_type == "객관식" else "개를 기억했어요."
+    st.success(f"{mode} 완료 · {session.correct}/{len(queue)}{result}")
     if st.button("한 번 더", type="primary", width="stretch"):
         del session.context
         st.rerun()
@@ -182,6 +178,9 @@ card = queue[index]
 card_day, number = card
 word, meaning = words[card]
 to_english = direction == "한국어 → 영어"
+answer = word if to_english else meaning
+multiple_choice = quiz_type == "객관식"
+question_key = f"{session.run}-{index}"
 st.progress(index / len(queue), text=f"{index + 1} / {len(queue)}")
 
 with st.container(key="study_card"):
@@ -191,15 +190,39 @@ with st.container(key="study_card"):
         f'<h2>{escape(prompt)}</h2></div>',
         unsafe_allow_html=True,
     )
-    if mode == "랜덤 퀴즈":
-        st.text_input("영어 철자" if to_english else "한국어 뜻",
-                      key=f"answer-{session.run}-{index}")
-    label = "정답 확인" if mode == "랜덤 퀴즈" else "뜻 보기"
-    if not session.revealed and st.button(label, type="primary", width="stretch"):
-        session.revealed = True
-        st.rerun()
+    if multiple_choice and not session.revealed:
+        answer_column = 1 if to_english else 2
+        prompt_column = 2 if to_english else 1
+        entries = days[card_day]
+        choices = list(dict.fromkeys(
+            entry[answer_column] for entry in entries
+            if entry[answer_column].casefold() != answer.casefold()
+            and entry[prompt_column].casefold() != prompt.casefold()
+        ))
+        rng = random.Random(f"{question_key}-{card_day}-{number}-{direction}")
+        options = [answer, *rng.sample(choices, min(3, len(choices)))]
+        rng.shuffle(options)
+        for option_number, option in enumerate(options, 1):
+            if st.button(f"{option_number}. {option}", key=f"choice-{question_key}-{option_number}",
+                         width="stretch"):
+                session.selected_answer = option
+                session.records[card] = "known" if option == answer else "retry"
+                session.revealed = True
+                st.rerun()
+    elif not multiple_choice:
+        if quiz_type == "주관식":
+            st.text_input("영어 철자" if to_english else "한국어 뜻",
+                          key=f"answer-{question_key}", disabled=session.revealed)
+        label = "정답 확인" if quiz_type == "주관식" else "뜻 보기"
+        if not session.revealed and st.button(label, type="primary", width="stretch"):
+            session.revealed = True
+            st.rerun()
     if session.revealed:
-        answer = word if to_english else meaning
+        if multiple_choice:
+            if session.selected_answer == answer:
+                st.success("정답이에요!")
+            else:
+                st.error(f"선택한 답 · {session.selected_answer}")
         st.markdown(
             f'<div class="answer-panel"><strong>정답</strong><p>{escape(answer)}</p></div>',
             unsafe_allow_html=True,
@@ -222,13 +245,21 @@ with st.container(key="study_card"):
 
 
 if session.revealed:
-    st.caption("떠올린 답을 확인하고 표시하면 다음 카드로 넘어가요.")
-    actions = st.columns(2)
-    remembered = actions[0].button("기억했어요", type="primary", width="stretch")
-    missed = actions[1].button("다시 보기", width="stretch")
-    if remembered or missed:
-        session.records[card] = "known" if remembered else "retry"
-        session.correct += int(remembered)
-        session.index += 1
-        session.revealed = False
-        st.rerun()
+    if multiple_choice:
+        if st.button("다음 문제" if index + 1 < len(queue) else "결과 보기",
+                     type="primary", width="stretch"):
+            remembered = session.selected_answer == answer
+        else:
+            st.stop()
+    else:
+        st.caption("떠올린 답을 확인하고 표시하면 다음 카드로 넘어가요.")
+        actions = st.columns(2)
+        remembered = actions[0].button("기억했어요", type="primary", width="stretch")
+        missed = actions[1].button("다시 보기", width="stretch")
+        if not (remembered or missed):
+            st.stop()
+    session.records[card] = "known" if remembered else "retry"
+    session.correct += int(remembered)
+    session.index += 1
+    session.revealed = False
+    st.rerun()
