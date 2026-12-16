@@ -1,6 +1,6 @@
 # 단어 정원
 
-중등 필수 DAY 01–50, 중등 고난도 DAY 01–40에 각각 1,200개 단어와 표현을 담은 Streamlit 앱입니다. 두 단어장의 진행 기록과 오답은 따로 저장하고, 획득한 별은 같은 계정에서 함께 사용합니다.
+중등 기본 DAY 01–50(1,000개), 중등 필수 DAY 01–50(1,200개), 중등 고난도 DAY 01–40(1,200개)의 단어와 표현을 담은 Streamlit 앱입니다. 단어장별로 진행 기록과 오답을 따로 저장하고, 획득한 별은 같은 계정에서 함께 사용합니다.
 
 ## 실행
 
@@ -11,7 +11,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-기존 GitHub 저장소에 업데이트할 때는 ZIP 안의 `app.py`, `storage.py`, `views.py`, `essential.csv`, `words.csv`, `requirements.txt`와 `garden_art/` 폴더를 같은 위치에 올립니다. Streamlit의 메인 파일은 `app.py`입니다. gTTS 발음 기능은 서버에서 Google 음성 서비스에 접속할 수 있을 때 작동합니다.
+기존 GitHub 저장소에 업데이트할 때는 ZIP 안의 `app.py`, `storage.py`, `views.py`, `basic.csv`, `essential.csv`, `words.csv`, `requirements.txt`와 `garden_art/` 폴더를 같은 위치에 올립니다. Streamlit의 메인 파일은 `app.py`입니다. gTTS 발음 기능은 서버에서 Google 음성 서비스에 접속할 수 있을 때 작동합니다.
 
 ## 계정과 저장
 
@@ -31,11 +31,13 @@ VOCAB_TEACHER_PASSWORD = "교사용-비밀번호로-변경"
 
 ## 별, 랭킹과 정원
 
-정답 또는 ‘기억했어요’는 별 2개, 오답 또는 ‘다시 보기’는 별 1개를 줍니다. **랭킹**에는 두 단어장에서 지금까지 획득한 별과 닉네임이 표시됩니다. 5초마다 갱신되고, 별을 사용해도 누적 획득 별 순위는 유지됩니다.
+정답 또는 ‘기억했어요’는 별 2개, 오답 또는 ‘다시 보기’는 별 1개를 줍니다. **랭킹**에는 전체 단어장에서 지금까지 획득한 별과 닉네임이 표시됩니다. 5초마다 갱신되고, 별을 사용해도 누적 획득 별 순위는 유지됩니다.
 
 **내 정원 → 식물 상점**에서 원하는 식물을 구매합니다. **화단**에서 보관 중인 식물을 골라 12칸에 심을 수 있습니다. 심긴 식물을 직접 눌러 선택한 뒤, 표시된 빈 흙 칸을 눌러 옮기거나 보관함에 다시 넣을 수 있습니다. 구매와 배치는 모두 계정에 저장됩니다.
 
 ## 단어 출처
+
+- 중등 기본 2025 개정 NE능률 세트 [DAY 01–27](https://www.classcard.net/set/25769255) · [DAY 21–50](https://www.classcard.net/set/26733616)
 
 - 중등 필수 2025 개정 NE능률 공식 세트 [DAY 01–25](https://www.classcard.net/set/25665332) · [DAY 26–50](https://www.classcard.net/set/25665339)
 - 중등 고난도 2025 개정 NE능률 공식 세트 [DAY 01](https://classcard.net/set/25381056) · [DAY 40](https://classcard.net/set/25381095)

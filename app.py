@@ -12,8 +12,8 @@ import storage
 import views
 
 ROOT = Path(__file__).resolve().parent
-DECKS = {"essential": "중등 필수", "advanced": "중등 고난도"}
-FILES = {"essential": "essential.csv", "advanced": "words.csv"}
+DECKS = {"basic": "중등 기본", "essential": "중등 필수", "advanced": "중등 고난도"}
+FILES = {"basic": "basic.csv", "essential": "essential.csv", "advanced": "words.csv"}
 @st.cache_data
 def load_words(deck):
     days = defaultdict(list)
@@ -111,7 +111,7 @@ st.markdown("""
 </style>
 <section class="hero">
   <h1>단어 정원</h1>
-  <p>중등 필수 · 중등 고난도</p>
+  <p>중등 기본 · 중등 필수 · 중등 고난도</p>
   <span class="hero-art" aria-hidden="true">🌷</span>
 </section>
 """, unsafe_allow_html=True)

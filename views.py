@@ -77,7 +77,7 @@ def teacher_dashboard(decks, load_words):
 @st.fragment(run_every="5s")
 def show_leaderboard():
     st.subheader("🏆 실시간 랭킹")
-    st.caption("두 단어장의 누적 획득 별 기준 · 5초마다 갱신")
+    st.caption("전체 단어장의 누적 획득 별 기준 · 5초마다 갱신")
     st.button("지금 새로고침", key="refresh_rank")
     rows = storage.leaderboard()
     if not rows:
