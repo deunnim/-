@@ -93,13 +93,6 @@ st.markdown("""
     justify-content:space-between; gap:.25rem; }
 .day-stat span { font-size:.85rem; }
 .day-stat strong { font-size:1.2rem; }
-[class*="st-key-plot_"] button {
-    background:#e5f3d9; border:1px solid #a7c28e; min-height:62px;
-    color:#345432; font-size:1.25rem; border-radius:16px;
-}
-[class*="st-key-plot_"] button:disabled {
-    background:#e5f3d9; border-color:#bbd4a8; color:#345432; opacity:1;
-}
 [data-testid="stWidgetLabel"] p, [data-testid="stCaptionContainer"] p,
 [data-testid="stMetricLabel"] p { color: #614973; }
 [data-testid="stExpander"] details { background: #fff9fb; color: #49355e; border-color: #ebd9ef; border-radius: 14px; }

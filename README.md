@@ -11,7 +11,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-기존 GitHub 저장소에 업데이트할 때는 ZIP 안의 `app.py`, `storage.py`, `views.py`, `essential.csv`, `words.csv`, `requirements.txt`를 같은 폴더에 올립니다. Streamlit의 메인 파일은 `app.py`입니다. gTTS 발음 기능은 서버에서 Google 음성 서비스에 접속할 수 있을 때 작동합니다.
+기존 GitHub 저장소에 업데이트할 때는 ZIP 안의 `app.py`, `storage.py`, `views.py`, `essential.csv`, `words.csv`, `requirements.txt`와 `garden_art/` 폴더를 같은 위치에 올립니다. Streamlit의 메인 파일은 `app.py`입니다. gTTS 발음 기능은 서버에서 Google 음성 서비스에 접속할 수 있을 때 작동합니다.
 
 ## 계정과 저장
 
@@ -33,7 +33,7 @@ VOCAB_TEACHER_PASSWORD = "교사용-비밀번호로-변경"
 
 정답 또는 ‘기억했어요’는 별 2개, 오답 또는 ‘다시 보기’는 별 1개를 줍니다. **랭킹**에는 두 단어장에서 지금까지 획득한 별과 닉네임이 표시됩니다. 5초마다 갱신되고, 별을 사용해도 누적 획득 별 순위는 유지됩니다.
 
-**내 정원 → 식물 상점**에서 원하는 식물을 구매합니다. **화단**에서 보관 중인 식물을 골라 12칸에 심을 수 있습니다. 심은 식물을 다른 빈 칸으로 옮기거나 보관함에 다시 넣을 수 있습니다. 구매와 배치는 모두 계정에 저장됩니다.
+**내 정원 → 식물 상점**에서 원하는 식물을 구매합니다. **화단**에서 보관 중인 식물을 골라 12칸에 심을 수 있습니다. 심긴 식물을 직접 눌러 선택한 뒤, 표시된 빈 흙 칸을 눌러 옮기거나 보관함에 다시 넣을 수 있습니다. 구매와 배치는 모두 계정에 저장됩니다.
 
 ## 단어 출처
 
