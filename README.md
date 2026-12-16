@@ -1,19 +1,29 @@
-# 중등 고난도 영어 단어 · Streamlit
+# 단어 정원
 
-능률 VOCA 중등 고난도 2025 개정판의 DAY 01–40 단어와 표현 1,200개가 `words.csv`에 내장되어 있습니다. 단어 카드, 영어↔한국어 랜덤 퀴즈, 오답 복습, DAY별 검색을 제공합니다. 퀴즈는 정답을 확인한 뒤 직접 채점합니다. 오답과 진행 기록은 현재 브라우저 세션에 저장됩니다.
+중등 필수 DAY 01–50, 중등 고난도 DAY 01–40에 각각 1,200개 단어와 표현을 담은 Streamlit 앱입니다. 두 단어장의 진행 기록과 오답을 따로 저장하고, 별과 식물은 계정 전체에서 모읍니다.
 
 ## 실행
 
-Python 3.10 이상에서 ZIP을 풀고 `app.py`가 있는 폴더에서 실행합니다.
+Python 3.10 이상에서 압축을 풀고 아래 명령을 실행하세요.
 
 ```bash
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-터미널에 나오는 Local URL을 브라우저에서 엽니다. Streamlit Community Cloud에서 사용하려면 ZIP 안의 파일과 폴더를 GitHub 저장소에 올리고 앱의 메인 파일로 `app.py`를 지정합니다.
+기존 GitHub 저장소에 업데이트할 때는 ZIP 안의 `app.py`, `storage.py`, `essential.csv`, `words.csv`, `requirements.txt`를 같은 폴더에 올립니다. Streamlit의 메인 파일은 `app.py`입니다. gTTS 발음 기능은 서버에서 Google 음성 서비스에 접속할 수 있을 때 작동합니다.
 
-## 자료
+## 계정과 저장
 
-- 영어 표제어 및 한국어 뜻은 클래스카드에 올라온 NE능률 공식 세트(netutor)를 바탕으로 DAY 및 항목 순서에 맞게 정리했습니다. [DAY 01](https://classcard.net/set/25381056) · [DAY 40](https://classcard.net/set/25381095)
-- 첨부 MP3는 DAY별 원본 순서를 유지한 채 용량을 줄여 `day_audio/`에 포함했습니다. 앱 상단의 ‘원본 음원 듣기’에서 재생할 수 있습니다.
+닉네임이 로그인 아이디입니다. 회원가입 화면에서 닉네임 중복 확인 후 비밀번호를 입력하고 가입합니다. 아이디는 영문 대소문자를 구분하지 않으며, 비밀번호는 솔트와 함께 해시로 저장합니다.
+
+서버에 `vocab_garden.sqlite3`가 자동 생성됩니다. 운영 데이터베이스는 GitHub에 올리지 마세요. 영구 디스크가 있는 호스팅에서는 `VOCAB_DB_PATH` 환경 변수로 해당 디스크 안의 SQLite 파일 경로를 지정할 수 있습니다. Streamlit Community Cloud의 로컬 파일은 앱 재배포나 실행 환경 교체 후 유지가 보장되지 않습니다.
+
+## 별과 정원
+
+문제나 카드를 마칠 때 정답 또는 ‘기억했어요’는 별 2개, 오답 또는 ‘다시 보기’는 별 1개를 줍니다. 같은 화면에서 이미 채점한 문제는 중복으로 적립되지 않습니다. 새로 연습하면 다시 별을 모을 수 있습니다.
+
+## 단어 출처
+
+- 중등 필수 2025 개정 NE능률 공식 세트 [DAY 01–25](https://www.classcard.net/set/25665332) · [DAY 26–50](https://www.classcard.net/set/25665339)
+- 중등 고난도 2025 개정 NE능률 공식 세트 [DAY 01](https://classcard.net/set/25381056) · [DAY 40](https://classcard.net/set/25381095)

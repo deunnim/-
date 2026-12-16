@@ -4,15 +4,22 @@ import random
 from collections import defaultdict
 from html import escape
 from pathlib import Path
+from uuid import uuid4
 
 import streamlit as st
 
+import storage
+
 ROOT = Path(__file__).resolve().parent
+DECKS = {"essential": "중등 필수", "advanced": "중등 고난도"}
+FILES = {"essential": "essential.csv", "advanced": "words.csv"}
+PLANTS = [(5, "🌱", "새싹"), (15, "🌷", "튤립"), (30, "🌼", "데이지"),
+          (60, "🌿", "허브"), (100, "🌻", "해바라기"), (150, "🌸", "벚꽃")]
 
 @st.cache_data
-def load_words():
+def load_words(deck):
     days = defaultdict(list)
-    with (ROOT / "words.csv").open(encoding="utf-8-sig", newline="") as file:
+    with (ROOT / FILES[deck]).open(encoding="utf-8-sig", newline="") as file:
         for row in csv.DictReader(file):
             days[row["day"]].append((int(row["number"]), row["word"], row["meaning"]))
     return dict(days)
@@ -28,13 +35,9 @@ def pronunciation(word):
         raise RuntimeError("Pronunciation service unavailable") from error
     return output.getvalue()
 
-st.set_page_config(page_title="중등 고난도 영어 단어", page_icon="📚")
-days = load_words()
-words = {(day, number): (word, meaning)
-         for day, entries in days.items() for number, word, meaning in entries}
+st.set_page_config(page_title="단어 정원", page_icon="🌷")
 session = st.session_state
-if "records" not in session:
-    session.records = {}
+storage.initialize()
 
 st.markdown("""
 <style>
@@ -49,15 +52,16 @@ st.markdown("""
 [data-testid="stHeader"] { background: transparent; }
 .block-container { max-width: 810px; padding: 3rem 1.15rem 3rem; }
 .hero {
-    position: relative; overflow: hidden; padding: 1.6rem 1.65rem;
+    position: relative; overflow: hidden; padding: 1rem 1.35rem;
     background: linear-gradient(112deg, #ffe2ee, #efe3ff 73%, #e0e7ff);
     border: 1px solid #fff; border-radius: 30px;
     box-shadow: 0 9px 26px #886eb318;
 }
-.hero h1 { color: #36264c; font-size: clamp(1.55rem, 5.5vw, 2.55rem); margin: 0; padding: 0; }
-.hero p { color: #644e78; margin: .4rem 0 0; }
-.hero-art { position: absolute; right: 1.5rem; bottom: .35rem; font-size: 3.4rem; transform: rotate(-10deg); }
-.st-key-mode_picker button, .st-key-day_picker button, .st-key-quiz_type_picker button,
+.hero h1 { color: #36264c; font-size: clamp(1.2rem, 3.8vw, 1.95rem); margin: 0; padding: 0; }
+.hero p { color: #644e78; margin: .3rem 0 0; font-size: .85rem; }
+.hero-art { position: absolute; right: 1.5rem; bottom: .35rem; font-size: 2.5rem; transform: rotate(-10deg); }
+.st-key-mode_picker button, [class*="st-key-day_picker_"] button, .st-key-quiz_type_picker button,
+.st-key-deck_picker button, .st-key-account_mode button,
 .st-key-direction_picker button, .st-key-review_picker button {
     border: 1px solid #e4d5f0 !important; border-radius: 14px !important;
     background: #fffafc !important; color: #503869 !important; min-height: 44px;
@@ -68,7 +72,8 @@ st.markdown("""
 }
 [data-testid="stButtonGroup"] button[aria-pressed="true"],
 [data-testid="stButtonGroup"] button[class*="Active"],
-.st-key-mode_picker button[kind*="Active"], .st-key-day_picker button[kind*="Active"],
+.st-key-mode_picker button[kind*="Active"], [class*="st-key-day_picker_"] button[kind*="Active"],
+.st-key-deck_picker button[kind*="Active"], .st-key-account_mode button[kind*="Active"],
 .st-key-quiz_type_picker button[kind*="Active"], .st-key-direction_picker button[kind*="Active"],
 .st-key-review_picker button[kind*="Active"] {
     background: #6944a1 !important; color: #fff !important; border-color: #6944a1 !important;
@@ -91,17 +96,87 @@ st.markdown("""
 [data-testid="stMetricLabel"] p { color: #614973; }
 [data-testid="stExpander"] details { background: #fff9fb; color: #49355e; border-color: #ebd9ef; border-radius: 14px; }
 @media (max-width: 500px) {
-    .block-container { padding-top: 2.4rem; }
-    .hero { padding: 1.2rem; }
+    .block-container { padding: 2rem .8rem 2rem; }
+    .hero { padding: .65rem .9rem; border-radius: 18px; }
+    .hero h1 { font-size: 1.2rem; line-height: 1.25; }
+    .hero p { font-size: .76rem; margin-top: .18rem; }
+    [class*="st-key-day_picker_"] button { min-height: 42px; padding-inline: .55rem; }
     .hero-art { display: none; }
 }
 </style>
 <section class="hero">
-  <h1>중등 고난도 영어 단어</h1>
-  <p>능률 VOCA · 2025 개정</p>
-  <span class="hero-art" aria-hidden="true">📚</span>
+  <h1>단어 정원</h1>
+  <p>중등 필수 · 중등 고난도</p>
+  <span class="hero-art" aria-hidden="true">🌷</span>
 </section>
 """, unsafe_allow_html=True)
+
+if "account" not in session:
+    account_mode = st.pills("시작하기", ["로그인", "회원가입"], default="로그인",
+                            key="account_mode") or "로그인"
+    with st.container(key="study_card"):
+        with st.form(f"account_{account_mode}", clear_on_submit=False):
+            nickname = st.text_input("닉네임(아이디)", max_chars=20)
+            password = st.text_input("비밀번호", type="password", max_chars=128)
+            check = False
+            if account_mode == "회원가입":
+                st.caption("닉네임은 2~20자, 비밀번호는 6자 이상으로 만들어 주세요.")
+                check = st.form_submit_button("아이디 중복 확인", width="stretch")
+            submit = st.form_submit_button(account_mode, type="primary", width="stretch")
+        try:
+            if check:
+                _, checked_handle = storage.nickname_key(nickname)
+                if storage.available(nickname):
+                    session.checked_handle = checked_handle
+                    st.success("사용할 수 있는 닉네임이에요.")
+                else:
+                    session.pop("checked_handle", None)
+                    st.error("이미 사용 중인 닉네임이에요.")
+            if submit and account_mode == "회원가입":
+                _, handle = storage.nickname_key(nickname)
+                if handle != session.get("checked_handle"):
+                    st.warning("가입할 닉네임의 중복 확인을 먼저 해 주세요.")
+                else:
+                    session.account = storage.register(nickname, password)
+                    st.rerun()
+            if submit and account_mode == "로그인":
+                account = storage.authenticate(nickname, password)
+                if account:
+                    session.account = account
+                    st.rerun()
+                else:
+                    st.error("닉네임이나 비밀번호를 다시 확인해 주세요.")
+        except ValueError as error:
+            st.error(str(error))
+    st.stop()
+
+handle, nickname = session.account
+profile_column, logout_column = st.columns([3, 1])
+profile_column.write(f"**{nickname}**님의 정원")
+if logout_column.button("로그아웃", width="stretch"):
+    session.clear()
+    st.rerun()
+
+deck = st.pills("단어장", DECKS.keys(), default="essential",
+                format_func=DECKS.__getitem__, key="deck_picker") or "essential"
+days = load_words(deck)
+words = {(day, number): (word, meaning)
+         for day, entries in days.items() for number, word, meaning in entries}
+stars, records = storage.profile(handle, deck)
+if "reward_message" in session:
+    st.toast(session.pop("reward_message"), icon="⭐")
+
+collected = sum(stars >= goal for goal, _, _ in PLANTS)
+with st.expander(f"🌱 내 정원 · 별 {stars}개 · 식물 {collected}/{len(PLANTS)}"):
+    st.caption("카드나 문제를 마치면 별 1개, 기억했거나 맞혔으면 별 2개를 받아요.")
+    for goal, icon, plant in PLANTS:
+        st.write(f"{icon} **{plant}** · 획득" if stars >= goal else f"🔒 {plant} · 별 {goal}개")
+    next_plant = next(((goal, plant) for goal, _, plant in PLANTS if stars < goal), None)
+    if next_plant:
+        goal, plant = next_plant
+        st.progress(stars / goal, text=f"{plant}까지 별 {goal - stars}개")
+    else:
+        st.success("정원의 식물을 모두 모았어요!")
 
 modes = {"단어 카드": "🌷 단어 카드", "랜덤 퀴즈": "✨ 랜덤 퀴즈",
          "오답 복습": "🍑 오답 복습", "단어 목록": "📒 단어 목록"}
@@ -109,18 +184,23 @@ mode = st.pills("학습 모드", modes.keys(), default="단어 카드",
                 format_func=modes.__getitem__, key="mode_picker") or "단어 카드"
 
 first_day = next(iter(days))
-day = st.pills("학습 DAY", days, default=first_day, key="day_picker",
-               format_func=lambda value: f"DAY {value}") or first_day
+day_key = f"day_picker_{deck}"
+last_day_key = f"last_day_{deck}"
+day = session.get(day_key) or session.get(last_day_key, first_day)
+session[last_day_key] = day
+with st.expander(f"DAY 선택 · 현재 DAY {day}", expanded=False):
+    st.pills("학습 DAY", days, default=day, key=day_key,
+             label_visibility="collapsed", format_func=lambda value: f"DAY {value}")
 with st.expander("학습 자료"):
-    st.caption("기억 여부와 오답은 현재 접속 중에 저장돼요.")
-    st.download_button("전체 단어 CSV 받기", (ROOT / "words.csv").read_bytes(),
-                       "words.csv", mime="text/csv")
+    st.caption("기억 여부와 오답은 닉네임별로 저장돼요.")
+    st.download_button("선택 단어장 CSV 받기", (ROOT / FILES[deck]).read_bytes(),
+                       f"{deck}_words.csv", mime="text/csv")
 
 day_cards = [(day, number) for number, _, _ in days[day]]
 metrics = st.columns(3)
 metrics[0].metric("DAY 단어", len(day_cards))
-metrics[1].metric("기억함", sum(session.records.get(card) == "known" for card in day_cards))
-metrics[2].metric("다시 볼 단어", sum(session.records.get(card) == "retry" for card in day_cards))
+metrics[1].metric("기억함", sum(records.get(card) == "known" for card in day_cards))
+metrics[2].metric("다시 볼 단어", sum(records.get(card) == "retry" for card in day_cards))
 
 if mode == "단어 목록":
     session.pop("context", None)
@@ -146,16 +226,16 @@ if mode == "랜덤 퀴즈":
                          key="quiz_type_picker") or "객관식"
     direction = st.pills("퀴즈 방향", ["영어 → 한국어", "한국어 → 영어"],
                          default=direction, key="direction_picker") or direction
-context = (day, mode, all_days, direction, quiz_type)
+context = (deck, day, mode, all_days, direction, quiz_type)
 if session.get("context") != context:
     scope = day_cards
     if mode == "오답 복습":
-        scope = [card for card, status in sorted(session.records.items())
+        scope = [card for card, status in sorted(records.items())
                  if status == "retry" and (all_days or card[0] == day)]
     session.context = context
     session.queue = random.sample(scope, len(scope)) if mode == "랜덤 퀴즈" else scope
     session.index = 0
-    session.run = session.get("run", 0) + 1
+    session.run = uuid4().hex
     session.revealed = False
     session.correct = 0
 
@@ -206,7 +286,9 @@ with st.container(key="study_card"):
             if st.button(f"{option_number}. {option}", key=f"choice-{question_key}-{option_number}",
                          width="stretch"):
                 session.selected_answer = option
-                session.records[card] = "known" if option == answer else "retry"
+                earned = storage.record_practice(handle, deck, card, option == answer, question_key)
+                if earned:
+                    session.reward_message = f"별 +{earned}"
                 session.revealed = True
                 st.rerun()
     elif not multiple_choice:
@@ -258,7 +340,10 @@ if session.revealed:
         missed = actions[1].button("다시 보기", width="stretch")
         if not (remembered or missed):
             st.stop()
-    session.records[card] = "known" if remembered else "retry"
+    if not multiple_choice:
+        earned = storage.record_practice(handle, deck, card, remembered, question_key)
+        if earned:
+            session.reward_message = f"별 +{earned}"
     session.correct += int(remembered)
     session.index += 1
     session.revealed = False
